@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.17](https://github.com/zedensix/bercail/compare/v1.0.16...v1.0.17) (2026-11-29)
+
+### Features
+
+* **dashboard:** add a size menu on each panel and masonry layout ([cc54d3c](https://github.com/zedensix/bercail/commit/cc54d3c9748cee03d38425a32edc5437e48602b8))
+
 ## [1.0.16](https://github.com/zedensix/bercail/compare/v1.0.15...v1.0.16) (2026-11-29)
 
 ### Features
