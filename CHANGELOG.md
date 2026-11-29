@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.16](https://github.com/zedensix/bercail/compare/v1.0.15...v1.0.16) (2026-11-29)
+
+### Features
+
+* **dashboard:** snap panels to widths by dragging or from the grip menu ([6b6065c](https://github.com/zedensix/bercail/commit/6b6065ce6894ba4134e41384ce6dc21f39d92799))
+
 ## [1.0.15](https://github.com/zedensix/bercail/compare/v1.0.14...v1.0.15) (2026-11-12)
 
 ### Bug Fixes
