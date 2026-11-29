@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	authConfigFromEnv,
 	createSessionToken,
+	describeProviderError,
 	readSessionToken,
 } from "./auth";
 
@@ -62,4 +63,18 @@ describe("authConfigFromEnv", () => {
 			"you@example.com",
 		]);
 	});
+});
+
+test("describeProviderError surfaces the provider's status and URL", () => {
+	const response = new Response(null, { status: 429 });
+	Object.defineProperty(response, "url", {
+		value: "https://id.example.com/.well-known/openid-configuration",
+	});
+	const error = new Error("unexpected HTTP response status code", {
+		cause: response,
+	});
+	expect(describeProviderError(error)).toBe(
+		"unexpected HTTP response status code: HTTP 429 from https://id.example.com/.well-known/openid-configuration",
+	);
+	expect(describeProviderError(new Error("boom"))).toBe("Error: boom");
 });

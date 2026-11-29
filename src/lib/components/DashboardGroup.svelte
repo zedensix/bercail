@@ -122,7 +122,7 @@
 			</p>
 		{/if}
 		<div
-			class="grid min-h-[60px] grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3"
+			class="grid min-h-[60px] grid-cols-1 gap-2.5 @lg:grid-cols-2 @3xl:grid-cols-3"
 			use:dragHandleZone={{
 				items: group.items,
 				type: 'link',

@@ -13,9 +13,9 @@
 	const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 </script>
 
-<div class="grid grid-cols-1 gap-2.5 xl:grid-cols-2">
+<div class="grid grid-cols-[repeat(auto-fit,minmax(min(28rem,100%),1fr))] gap-2.5">
 	{#each websites as site (site.id)}
-		<div class="panel min-w-0 px-4 py-3">
+		<div class="panel @container min-w-0 px-4 py-3">
 			<div class="flex items-center gap-2.5">
 				<ChartLineIcon class="text-primary size-6 flex-none" />
 				<a
@@ -29,7 +29,7 @@
 				{/if}
 				<RefreshButton section="analytics" label="Analytics" class="-my-1 -mr-2 ml-auto" />
 			</div>
-			<div class="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-5">
+			<div class="mt-2.5 grid grid-cols-2 gap-2 @md:grid-cols-5">
 				{#each site.ranges as range (range.label)}
 					<div class="bg-muted/60 min-w-0 rounded-md px-2.5 py-2 leading-tight">
 						<div class="text-muted-foreground text-[10.5px] font-semibold tracking-wide uppercase">

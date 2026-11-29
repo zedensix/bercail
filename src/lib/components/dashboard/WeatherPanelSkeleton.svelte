@@ -12,7 +12,7 @@
 		</div>
 	</div>
 
-	<div class="ml-auto hidden items-center gap-5 sm:flex">
+	<div class="ml-auto hidden items-center gap-5 @lg:flex">
 		{#each { length: 5 } as _, i (i)}
 			<Skeleton class="h-4 w-20" />
 		{/each}

@@ -99,6 +99,14 @@ export function getSessionSecret(
 	return sessionSecret;
 }
 
+/** openid-client hides the provider's status in a Response cause, which logs as `[object Response]`. */
+export function describeProviderError(error: unknown): string {
+	if (error instanceof Error && error.cause instanceof Response) {
+		return `${error.message}: HTTP ${error.cause.status} from ${error.cause.url}`;
+	}
+	return String(error);
+}
+
 let discovered: Promise<oidc.Configuration> | null = null;
 
 function discover(config: AuthConfig): Promise<oidc.Configuration> {

@@ -77,27 +77,60 @@ export function mergeLayout(
 	);
 }
 
-export type PlacedTile = TileLayout & { columns: number; row: number };
+export type ArrangedTile = TileLayout & {
+	x: number;
+	y: number;
+	columns: number;
+};
 
-/** Fills rows left to right; the last tile of a row widens to close any gap. */
-export function packTiles(layout: TileLayout[]): PlacedTile[] {
-	const placed: PlacedTile[] = [];
-	let row = 0;
-	let used = 0;
-	for (const tile of layout) {
-		const columns = SPANS[tile.span];
-		if (used + columns > GRID_COLUMNS) {
-			placed[placed.length - 1].columns += GRID_COLUMNS - used;
-			row++;
-			used = 0;
+/**
+ * Masonry: each tile goes where it sits highest, never above the one before it, so tiles slide up
+ * beside taller ones but keep their order. One that leaves room beside it the next tile can't use
+ * widens into it. `heightOf` gives a tile's height at a width, so widening is measured at its real width.
+ */
+export function arrangeTiles(
+	layout: TileLayout[],
+	heightOf: (id: Tile, columns: number) => number,
+	gap: number,
+): { tiles: ArrangedTile[]; height: number } {
+	const skyline: number[] = new Array(GRID_COLUMNS).fill(0);
+	const tiles: ArrangedTile[] = [];
+	let floor = 0;
+	layout.forEach((tile, index) => {
+		const wanted = SPANS[tile.span];
+		let x = 0;
+		let y = Number.POSITIVE_INFINITY;
+		for (let start = 0; start + wanted <= GRID_COLUMNS; start++) {
+			const top = Math.max(floor, ...skyline.slice(start, start + wanted));
+			if (top < y) {
+				x = start;
+				y = top;
+			}
 		}
-		placed.push({ ...tile, columns, row });
-		used += columns;
-	}
-	if (placed.length > 0) {
-		placed[placed.length - 1].columns += GRID_COLUMNS - used;
-	}
-	return placed;
+
+		let left = x;
+		let right = x + wanted;
+		while (left > 0 && skyline[left - 1] <= y) {
+			left--;
+		}
+		while (right < GRID_COLUMNS && skyline[right] <= y) {
+			right++;
+		}
+		const next = layout[index + 1];
+		const nextFits =
+			next !== undefined &&
+			SPANS[next.span] <= Math.max(x - left, right - x - wanted);
+		const columns = nextFits ? wanted : right - left;
+		if (!nextFits) {
+			x = left;
+		}
+
+		const bottom = y + heightOf(tile.id, columns) + gap;
+		skyline.fill(bottom, x, x + columns);
+		floor = y;
+		tiles.push({ ...tile, x, y, columns });
+	});
+	return { tiles, height: Math.max(0, Math.max(...skyline) - gap) };
 }
 
 /** Where a dragged tile lands on another: beside it sharing its width, or above or below it. */
@@ -123,25 +156,30 @@ function splitSpan(columns: number): Span {
 	return columns >= SPANS.full ? "half" : "third";
 }
 
+export type Drop = {
+	dragged: Tile;
+	target: Tile;
+	zone: DropZone;
+	/** The target's width once the dragged tile has left, so they share that room. */
+	targetColumns: number;
+};
+
 export function dropTile(
 	layout: TileLayout[],
-	draggedId: Tile,
-	targetId: Tile,
-	zone: DropZone,
+	{ dragged: draggedId, target: targetId, zone, targetColumns }: Drop,
 ): TileLayout[] {
-	if (draggedId === targetId) {
-		return layout;
-	}
 	const dragged = layout.find((tile) => tile.id === draggedId);
 	const withoutDragged = layout.filter((tile) => tile.id !== draggedId);
-	// Measured once the dragged tile has left, so it shares the room the target then fills.
-	const target = packTiles(withoutDragged).find((tile) => tile.id === targetId);
-	if (!target || !dragged) {
+	if (
+		draggedId === targetId ||
+		!dragged ||
+		!withoutDragged.some((tile) => tile.id === targetId)
+	) {
 		return layout;
 	}
 
 	const split = zone === "left" || zone === "right";
-	const span = split ? splitSpan(target.columns) : dragged.span;
+	const span = split ? splitSpan(targetColumns) : dragged.span;
 	const rest = withoutDragged.map((tile) =>
 		split && tile.id === targetId ? { ...tile, span } : tile,
 	);
@@ -173,4 +211,32 @@ export function moveTile(
 	const moved = [...layout];
 	[moved[index], moved[swapWith]] = [moved[swapWith], moved[index]];
 	return moved;
+}
+
+/** Measured tile heights in pixels, by `tile:columns`, kept in a cookie so the server lays out the first paint. */
+export type TileHeights = Record<string, number>;
+
+export const TILE_HEIGHTS_COOKIE = "bercail_tile_heights";
+
+const HEIGHT_KEY = new RegExp(`^(${TILES.join("|")}):[1-6]$`);
+
+/** The cookie comes from the browser, so anything but known keys and sane heights is dropped. */
+export function parseTileHeights(raw: string | undefined): TileHeights {
+	try {
+		const parsed: unknown = JSON.parse(raw ?? "{}");
+		if (typeof parsed !== "object" || parsed === null) {
+			return {};
+		}
+		return Object.fromEntries(
+			Object.entries(parsed).filter(
+				([key, height]) =>
+					HEIGHT_KEY.test(key) &&
+					typeof height === "number" &&
+					height > 0 &&
+					height < 20_000,
+			),
+		);
+	} catch {
+		return {};
+	}
 }

@@ -47,7 +47,7 @@
 						rel="noopener noreferrer"
 						class="text-foreground min-w-0 flex-1 truncate text-sm hover:underline"
 						title={repo.fullName}
-						><span class="text-muted-foreground hidden sm:inline">{owner}/</span>{name}</a
+						><span class="text-muted-foreground hidden @md:inline">{owner}/</span>{name}</a
 					>
 					<!-- Only what needs a look is spelled out; green runs are just dots. -->
 					{#if attention.length > 0}

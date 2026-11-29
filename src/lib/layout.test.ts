@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import {
+	arrangeTiles,
 	dropTile,
 	dropZone,
 	mergeLayout,
 	moveTile,
 	normalizeLayout,
-	packTiles,
+	parseTileHeights,
 	resizeTile,
+	type Tile,
 	type TileLayout,
 } from "./layout";
 
@@ -57,27 +59,78 @@ test("mergeLayout reorders visible tiles around hidden ones", () => {
 	]);
 });
 
-test("packTiles fills rows and widens the last tile of each row to close the gap", () => {
-	const packed = packTiles([
-		{ id: "weather", span: "third" },
-		{ id: "system", span: "third" },
+const heights =
+	(table: Partial<Record<Tile, number>>) => (id: Tile, columns: number) =>
+		(table[id] ?? 100) * (columns === 6 ? 0.5 : 1);
+
+const placement = (
+	layout: TileLayout[],
+	table: Partial<Record<Tile, number>>,
+) =>
+	arrangeTiles(layout, heights(table), 10).tiles.map(
+		({ id, x, y, columns }) => `${id} x${x} y${y} w${columns}`,
+	);
+
+test("arrangeTiles slides a tile up beside a taller one", () => {
+	const layout: TileLayout[] = [
+		{ id: "ci", span: "half" },
 		{ id: "analytics", span: "half" },
-		{ id: "tasks", span: "two-thirds" },
-		{ id: "ci", span: "third" },
-		{ id: "links", span: "half" },
+		{ id: "tasks", span: "half" },
+		{ id: "links", span: "full" },
+	];
+	expect(placement(layout, { ci: 400, analytics: 100, tasks: 100 })).toEqual([
+		"ci x0 y0 w3",
+		"analytics x3 y0 w3",
+		"tasks x3 y110 w3",
+		"links x0 y410 w6",
 	]);
-	// tasks (4) cannot fit after analytics (3), so analytics fills its row.
-	expect(packed.map(({ columns, row }) => [columns, row])).toEqual([
-		[2, 0],
-		[4, 0],
-		[6, 1],
-		[4, 2],
-		[2, 2],
-		[6, 3],
+});
+
+test("arrangeTiles keeps order: a tile never sits above the one before it", () => {
+	const layout: TileLayout[] = [
+		{ id: "ci", span: "half" },
+		{ id: "analytics", span: "half" },
+		{ id: "links", span: "full" },
+		{ id: "tasks", span: "third" },
+	];
+	// tasks would fit under analytics, but links came first and sits below ci.
+	expect(placement(layout, { ci: 400, analytics: 100 }).slice(2)).toEqual([
+		"links x0 y410 w6",
+		"tasks x0 y470 w6",
 	]);
-	expect(packTiles(normalizeLayout([])).map((tile) => tile.columns)).toEqual([
-		3, 3, 6, 3, 3, 6,
+});
+
+test("arrangeTiles widens a tile into room the next one can't use, measured at the new width", () => {
+	const layout: TileLayout[] = [
+		{ id: "weather", span: "half" },
+		{ id: "system", span: "half" },
+		{ id: "tasks", span: "half" },
+		{ id: "links", span: "full" },
+	];
+	const { tiles, height } = arrangeTiles(
+		layout,
+		heights({ weather: 80, system: 80, tasks: 300, links: 200 }),
+		10,
+	);
+	expect(tiles.map(({ id, x, columns }) => `${id} x${x} w${columns}`)).toEqual([
+		"weather x0 w3",
+		"system x3 w3",
+		"tasks x0 w6",
+		"links x0 w6",
 	]);
+	// tasks is laid out at its widened height (150), not its half width one (300).
+	expect(tiles[3].y).toBe(90 + 150 + 10);
+	expect(height).toBe(250 + 100);
+	// A tile that the next one can share stays at its own width.
+	expect(
+		placement(
+			[
+				{ id: "tasks", span: "third" },
+				{ id: "ci", span: "two-thirds" },
+			],
+			{},
+		),
+	).toEqual(["tasks x0 y0 w2", "ci x2 y0 w4"]);
 });
 
 test("dropZone splits on the outer thirds, otherwise goes above or below", () => {
@@ -91,23 +144,64 @@ test("dropZone splits on the outer thirds, otherwise goes above or below", () =>
 
 test("dropTile beside a tile shares its width, above or below keeps the span", () => {
 	const layout = normalizeLayout([]);
-	const besideLinks = dropTile(layout, "ci", "links", "right");
+	const besideLinks = dropTile(layout, {
+		dragged: "ci",
+		target: "links",
+		zone: "right",
+		targetColumns: 6,
+	});
 	expect(besideLinks.slice(-2)).toEqual([
 		{ id: "links", span: "half" },
 		{ id: "ci", span: "half" },
 	]);
-	// tasks shows full width once ci leaves its row, so the split gives halves.
-	expect(dropTile(layout, "ci", "tasks", "left").slice(3, 5)).toEqual([
+	expect(
+		dropTile(layout, {
+			dragged: "ci",
+			target: "tasks",
+			zone: "left",
+			targetColumns: 6,
+		}).slice(3, 5),
+	).toEqual([
 		{ id: "ci", span: "half" },
 		{ id: "tasks", span: "half" },
 	]);
-	expect(dropTile(layout, "weather", "system", "right").slice(0, 2)).toEqual([
+	expect(
+		dropTile(layout, {
+			dragged: "weather",
+			target: "system",
+			zone: "right",
+			targetColumns: 6,
+		}).slice(0, 2),
+	).toEqual([
 		{ id: "system", span: "half" },
 		{ id: "weather", span: "half" },
 	]);
-	expect(ids(dropTile(layout, "links", "weather", "before"))[0]).toBe("links");
-	expect(dropTile(layout, "links", "weather", "before")[0].span).toBe("full");
-	expect(dropTile(layout, "ci", "ci", "left")).toBe(layout);
+	expect(
+		ids(
+			dropTile(layout, {
+				dragged: "links",
+				target: "weather",
+				zone: "before",
+				targetColumns: 3,
+			}),
+		)[0],
+	).toBe("links");
+	expect(
+		dropTile(layout, {
+			dragged: "links",
+			target: "weather",
+			zone: "before",
+			targetColumns: 3,
+		})[0].span,
+	).toBe("full");
+	expect(
+		dropTile(layout, {
+			dragged: "ci",
+			target: "ci",
+			zone: "left",
+			targetColumns: 3,
+		}),
+	).toBe(layout);
 });
 
 test("resizeTile and moveTile", () => {
@@ -122,4 +216,22 @@ test("resizeTile and moveTile", () => {
 	]);
 	expect(moveTile(layout, "weather", -1)).toBe(layout);
 	expect(moveTile(layout, "links", 1)).toBe(layout);
+});
+
+test("parseTileHeights keeps only known tiles with sane heights", () => {
+	expect(
+		parseTileHeights(
+			JSON.stringify({
+				"ci:3": 420,
+				"ci:9": 10,
+				"nope:3": 10,
+				"tasks:6": -1,
+				"links:6": "big",
+				"weather:2": 80,
+			}),
+		),
+	).toEqual({ "ci:3": 420, "weather:2": 80 });
+	expect(parseTileHeights("not json")).toEqual({});
+	expect(parseTileHeights("[1]")).toEqual({});
+	expect(parseTileHeights(undefined)).toEqual({});
 });

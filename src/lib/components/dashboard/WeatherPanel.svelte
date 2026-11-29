@@ -101,7 +101,7 @@
 			</div>
 		</div>
 
-		<div class="ml-auto hidden items-center gap-5 sm:flex">
+		<div class="ml-auto hidden items-center gap-5 @lg:flex">
 			{#each weather.forecast as day (day.day)}
 				{@const DayIcon = icons[day.condition]}
 				<div class="flex items-center gap-1.5">
@@ -127,5 +127,5 @@
 			{/if}
 		</p>
 	{/if}
-	<RefreshButton section="weather" label="Weather" class="-my-1 -mr-2 ml-auto sm:ml-0" />
+	<RefreshButton section="weather" label="Weather" class="-my-1 -mr-2 ml-auto @lg:ml-0" />
 </div>

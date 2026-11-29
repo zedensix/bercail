@@ -3,6 +3,7 @@ import {
 	authConfig,
 	cookieOptions,
 	createSessionToken,
+	describeProviderError,
 	finishLogin,
 	getSessionSecret,
 	loginCookie,
@@ -26,7 +27,7 @@ export const GET = async ({ url, cookies }) => {
 	try {
 		session = await finishLogin(authConfig, url, JSON.parse(checks));
 	} catch (cause) {
-		console.error("Sign-in failed:", cause);
+		console.error("Sign-in failed:", describeProviderError(cause));
 		error(403, "Sign-in failed");
 	}
 	cookies.set(

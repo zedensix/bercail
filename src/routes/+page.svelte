@@ -5,17 +5,19 @@
 	import { dragHandleZone, type DndEvent } from 'svelte-dnd-action';
 	import { invalidate, refreshAll } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
+	import GripVerticalIcon from '@lucide/svelte/icons/grip-vertical';
 	import { reorderGroups, reorderItems, saveLayout } from '#lib/remote/dashboard.remote.ts';
 	import {
+		arrangeTiles,
 		dropTile,
 		dropZone,
 		mergeLayout,
 		moveTile,
-		packTiles,
 		resizeTile,
+		TILE_HEIGHTS_COOKIE,
 		type DropZone,
-		type PlacedTile,
 		type Tile,
+		type TileHeights,
 		type TileLayout
 	} from '#lib/layout.ts';
 	import { cn } from '#lib/utils.ts';
@@ -23,7 +25,7 @@
 	import CiPanelSkeleton from '#lib/components/dashboard/CiPanelSkeleton.svelte';
 	import RefreshButton from '#lib/components/dashboard/RefreshButton.svelte';
 	import SystemStatsPanel from '#lib/components/dashboard/SystemStatsPanel.svelte';
-	import TileGrip from '#lib/components/dashboard/TileGrip.svelte';
+	import TileSettings from '#lib/components/dashboard/TileSettings.svelte';
 	import SystemStatsPanelSkeleton from '#lib/components/dashboard/SystemStatsPanelSkeleton.svelte';
 	import TasksPanel from '#lib/components/dashboard/TasksPanel.svelte';
 	import TasksPanelSkeleton from '#lib/components/dashboard/TasksPanelSkeleton.svelte';
@@ -151,12 +153,75 @@
 	}
 	// Follows the server data, but is overwritten on a change so it shows before the save lands.
 	let tiles = $derived(data.layout.filter(isVisible));
-	let placed = $derived(packTiles(tiles));
 
-	// Weather and system stats are one strip high, so in a row of their own they match heights.
-	function stretches(tile: PlacedTile) {
-		const row = placed.filter((other) => other.row === tile.row);
-		return row.length > 1 && row.every((other) => other.id === 'weather' || other.id === 'system');
+	// Side by side and masonry only show on wide screens; narrow ones stack tiles in order.
+	const wideScreen = new MediaQuery('min-width: 80rem');
+
+	const COLUMN_GAP = 20;
+	const ROW_GAP = 18;
+	// First guesses, until a tile has been measured once in this browser.
+	const ESTIMATED_HEIGHTS: Record<Tile, number> = {
+		weather: 80,
+		system: 70,
+		analytics: 160,
+		tasks: 180,
+		ci: 260,
+		links: 900
+	};
+
+	// Seeded from the cookie, so the server's first paint already has the masonry layout.
+	// svelte-ignore state_referenced_locally
+	let tileHeights: TileHeights = $state({ ...data.tileHeights });
+	// What each tile shows right now, skeletons included, for tiles never measured with content.
+	let shownHeights: Partial<Record<Tile, number>> = $state({});
+
+	function heightOf(id: Tile, columns: number) {
+		const atAnyWidth = Object.entries(tileHeights).find(([key]) => key.startsWith(`${id}:`));
+		return (
+			tileHeights[`${id}:${columns}`] ??
+			atAnyWidth?.[1] ??
+			shownHeights[id] ??
+			ESTIMATED_HEIGHTS[id]
+		);
+	}
+
+	let arrangement = $derived(arrangeTiles(tiles, heightOf, ROW_GAP));
+
+	function hasContent(id: Tile) {
+		if (id === 'weather') return weather.data !== null;
+		if (id === 'system') return system.data !== null;
+		if (id === 'analytics') return analytics !== null;
+		if (id === 'tasks') return tasks !== null;
+		if (id === 'ci') return ci !== null;
+		return true;
+	}
+
+	let cookieTimer: ReturnType<typeof setTimeout> | undefined;
+	function rememberHeights() {
+		clearTimeout(cookieTimer);
+		cookieTimer = setTimeout(() => {
+			const value = encodeURIComponent(JSON.stringify(tileHeights));
+			document.cookie = `${TILE_HEIGHTS_COOKIE}=${value}; path=/; max-age=31536000; samesite=lax`;
+		}, 1000);
+	}
+
+	// Heights count only once real content shows and at the width the tile is laid out at.
+	function measure(node: HTMLElement, id: Tile) {
+		const observer = new ResizeObserver(([entry]) => {
+			const height = Math.round(entry.borderBoxSize[0].blockSize);
+			shownHeights[id] = height;
+			const columns = arrangement.tiles.find((tile) => tile.id === id)?.columns;
+			if (!wideScreen.current || !columns || !hasContent(id)) {
+				return;
+			}
+			const key = `${id}:${columns}`;
+			if (tileHeights[key] !== height) {
+				tileHeights[key] = height;
+				rememberHeights();
+			}
+		});
+		observer.observe(node);
+		return { destroy: () => observer.disconnect() };
 	}
 
 	async function updateLayout(next: TileLayout[]) {
@@ -171,8 +236,6 @@
 		isDragging = false;
 	}
 
-	// Side by side only shows on wide screens, so narrow ones only move tiles above or below.
-	const wideScreen = new MediaQuery('min-width: 80rem');
 	let draggedTile: Tile | null = $state(null);
 	let dropTarget: { id: Tile; zone: DropZone } | null = $state(null);
 
@@ -229,7 +292,13 @@
 		draggedTile = null;
 		dropTarget = null;
 		if (target) {
-			updateLayout(dropTile(tiles, dragged, target.id, target.zone));
+			const withoutDragged = tiles.filter((tile) => tile.id !== dragged);
+			const targetColumns =
+				arrangeTiles(withoutDragged, heightOf, ROW_GAP).tiles.find((tile) => tile.id === target.id)
+					?.columns ?? 6;
+			updateLayout(
+				dropTile(tiles, { dragged, target: target.id, zone: target.zone, targetColumns })
+			);
 		} else {
 			isDragging = false;
 		}
@@ -291,33 +360,42 @@
 {/snippet}
 
 <main
-	class="grid gap-x-5 gap-y-4.5 xl:grid-cols-6"
+	class="relative flex flex-col gap-4.5 xl:block xl:h-(--dashboard-height)"
+	style:--dashboard-height="{arrangement.height}px"
 	ondragover={handleTileDragOver}
 	ondrop={handleTileDrop}
 	aria-label="Dashboard"
 >
-	{#each placed as tile (tile.id)}
+	{#each arrangement.tiles as tile (tile.id)}
 		<section
+			use:measure={tile.id}
 			data-panel={tile.id}
 			class={cn(
-				'relative grid min-w-0 xl:col-span-(--columns)',
-				!stretches(tile) && 'self-start',
+				'group/tile @container relative min-w-0 xl:absolute xl:top-(--top) xl:left-(--left) xl:w-(--width) xl:transition-[top,left] xl:duration-200',
 				draggedTile === tile.id && 'opacity-40'
 			)}
-			style:--columns={tile.columns}
-			animate:flip={{ duration: groupFlipDurationMs }}
+			style:--top="{tile.y}px"
+			style:--left="calc((100% + {COLUMN_GAP}px) * {tile.x} / 6)"
+			style:--width="calc((100% + {COLUMN_GAP}px) * {tile.columns} / 6 - {COLUMN_GAP}px)"
 		>
 			<!-- In the gutter, so it doesn't eat into the panels. -->
-			<div class="absolute top-1.5 -left-4.5">
-				<TileGrip
-					tile={tile.id}
-					span={tile.span}
-					onresize={(span) => updateLayout(resizeTile(tiles, tile.id, span))}
-					onmove={(offset) => updateLayout(moveTile(tiles, tile.id, offset))}
-					ondragstart={(event) => handleTileDragStart(tile.id, event)}
-					ondragend={handleTileDragEnd}
-				/>
-			</div>
+			<span
+				draggable="true"
+				ondragstart={(event) => handleTileDragStart(tile.id, event)}
+				ondragend={handleTileDragEnd}
+				class="text-muted-foreground/50 hover:text-foreground absolute top-1.5 -left-4.5 cursor-grab active:cursor-grabbing"
+				title="Drag to move, or onto another panel's edge to share its row"
+				aria-hidden="true"
+			>
+				<GripVerticalIcon class="size-3.5" />
+			</span>
+			<TileSettings
+				tile={tile.id}
+				span={tile.span}
+				onresize={(span) => updateLayout(resizeTile(tiles, tile.id, span))}
+				onmove={(offset) => updateLayout(moveTile(tiles, tile.id, offset))}
+				class="absolute -top-2.5 -right-2.5 z-20 transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover/tile:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-fine:data-[state=open]:opacity-100"
+			/>
 			{#if dropTarget?.id === tile.id}
 				<div
 					class={cn('pointer-events-none absolute z-10', dropPreviewClass[dropTarget.zone])}
@@ -378,7 +456,7 @@
 				{/if}
 			{:else if tile.id === 'links'}
 				<div class="flex flex-col gap-4.5">
-					<RefreshButton section="links" label="Links" class="-mb-3 self-end" />
+					<RefreshButton section="links" label="Links" class="mr-4 -mb-3 self-end" />
 					<div
 						class="flex flex-col gap-4.5"
 						use:dragHandleZone={{

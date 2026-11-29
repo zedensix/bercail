@@ -1,8 +1,9 @@
+import { parseTileHeights, TILE_HEIGHTS_COOKIE } from "#lib/layout.ts";
 import { getConfig } from "#lib/server/config.ts";
 import { monitoringService } from "#lib/server/monitoring/index.ts";
 import { LayoutSettings } from "#lib/server/settings/layout-settings.ts";
 
-export const load = async ({ depends, parent }) => {
+export const load = async ({ cookies, depends, parent }) => {
 	depends("app:monitoring");
 
 	const { dashboard } = await parent();
@@ -16,6 +17,7 @@ export const load = async ({ depends, parent }) => {
 		dashboard,
 		layout: new LayoutSettings().get(),
 		configured: monitoringService.getConfigured(),
+		tileHeights: parseTileHeights(cookies.get(TILE_HEIGHTS_COOKIE)),
 		weather: monitoringService.getWeatherSnapshot(),
 		system: monitoringService.getSystemSnapshot(),
 		analytics: monitoringService.getAnalyticsSnapshot(),
