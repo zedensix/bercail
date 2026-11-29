@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 import { z } from "zod";
 import { appearanceSchema } from "#lib/appearance.ts";
-import { SECTIONS } from "#lib/layout.ts";
+import { SPANS, type Span, TILES } from "#lib/layout.ts";
 import {
 	backupFileSchema,
 	groupFormSchema,
@@ -63,9 +63,17 @@ export const restoreBackup = command(backupFileSchema, (backup) => {
 	}
 });
 
-export const saveLayout = command(z.array(z.enum(SECTIONS)), (layout) => {
-	new LayoutSettings().set(layout);
-});
+export const saveLayout = command(
+	z.array(
+		z.object({
+			id: z.enum(TILES),
+			span: z.enum(Object.keys(SPANS) as [Span, ...Span[]]),
+		}),
+	),
+	(layout) => {
+		new LayoutSettings().set(layout);
+	},
+);
 
 export const saveAppearance = command(appearanceSchema, (appearance) => {
 	new AppearanceSettings().set(appearance);

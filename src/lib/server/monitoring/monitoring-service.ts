@@ -91,6 +91,15 @@ export class MonitoringService {
 		return this.linkStatus.getStatuses(urls);
 	}
 
+	/** Read from settings without any network call, so the page knows which panels to hold room for. */
+	getConfigured() {
+		return {
+			analytics: this.umamiSettings.get() !== null,
+			tasks: this.calDavSettings.get() !== null,
+			ci: this.githubSettings.get() !== null,
+		};
+	}
+
 	/** Null when Umami isn't configured, so the panel stays hidden. */
 	async getAnalyticsSnapshot(): Promise<UmamiWebsiteStats[] | null> {
 		const config = this.umamiSettings.get();

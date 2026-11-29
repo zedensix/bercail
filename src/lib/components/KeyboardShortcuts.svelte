@@ -11,6 +11,7 @@
 		[['Home', 'End'], 'First or last tile'],
 		[['Enter'], 'Open the link, or tick the task off'],
 		[['Tab'], "Reach a tile's edit and delete buttons"],
+		[['1–4', '← →'], "On a panel's grip: snap its width, move it"],
 		[['Esc'], 'Close search or a dialog'],
 		[['?'], 'This list']
 	];

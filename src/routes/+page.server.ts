@@ -15,6 +15,7 @@ export const load = async ({ depends, parent }) => {
 	return {
 		dashboard,
 		layout: new LayoutSettings().get(),
+		configured: monitoringService.getConfigured(),
 		weather: monitoringService.getWeatherSnapshot(),
 		system: monitoringService.getSystemSnapshot(),
 		analytics: monitoringService.getAnalyticsSnapshot(),

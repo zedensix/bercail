@@ -1,15 +1,15 @@
-import { normalizeLayout, type Section } from "#lib/layout.ts";
+import { normalizeLayout, type TileLayout } from "#lib/layout.ts";
 import { SettingsRepository } from "./settings-repository";
 
 const LAYOUT_KEY = "layout";
 
-/** Persists the dashboard section order picked by drag and drop. */
+/** Persists the dashboard tile order and widths. */
 export class LayoutSettings {
 	constructor(
 		private readonly repository: SettingsRepository = new SettingsRepository(),
 	) {}
 
-	get(): Section[] {
+	get(): TileLayout[] {
 		try {
 			return normalizeLayout(
 				JSON.parse(this.repository.get(LAYOUT_KEY) ?? "[]"),
@@ -19,7 +19,7 @@ export class LayoutSettings {
 		}
 	}
 
-	set(layout: Section[]): void {
+	set(layout: TileLayout[]): void {
 		this.repository.set(LAYOUT_KEY, JSON.stringify(normalizeLayout(layout)));
 	}
 }

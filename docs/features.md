@@ -27,8 +27,14 @@
 - **Appearance.** Light, dark or system per device, and for every device a Bordeaux, blue, teal,
   green, amber or rose accent, a sans or monospace font, and rounded or boxy corners.
 
-The page refreshes its stats every 5 seconds. Drag a section by the grip in its left margin to
-reorder the dashboard; the order is saved on the server.
+The page refreshes its stats every 5 seconds. Every panel (weather, system stats, analytics, tasks,
+CI, links) is its own tile that snaps like windows do. Drag one by the grip in its margin: drop it
+on another panel's left or right edge to split that panel's width with it, or on its top or bottom
+half to go above or below it, with a preview of where it lands. Click the grip to snap the width to
+full, two thirds, half or a third, or move the panel; with the grip focused, `1` to `4` pick those
+widths and `←` `→` move it. Rows fill left to right, and the last panel of a row widens to close any
+gap. The layout is saved on the server. Panels you have configured show a skeleton while their data
+loads, so nothing jumps.
 
 ![The search palette](images/search.webp) ![The search palette, dark](images/search-dark.webp)
 
